@@ -54,6 +54,7 @@ It works like having a brilliant research assistant who has read every document 
 - **Measured Quality** — An evaluation harness scores retrieval hit-rate, faithfulness, and abstention accuracy on a golden question set
 - **Cited Answers** — Every response points back to the exact source chunk it used, so you can verify
 - **Streaming Responses** — Answers appear token by token, so you never wait for a wall of text
+- **Live Pipeline Trace** — Watch the agentic steps (route → rewrite → hybrid search → rerank → grade) light up in real time as your question is answered, and stay pinned to the answer afterward
 - **AI Follow-up Suggestions** — After each answer, the AI suggests 3 smart follow-up questions based on what you just learned
 - **Copy & Regenerate** — Copy any answer to clipboard or regenerate it if you want a different take
 - **Text-to-Speech** — Listen to answers read aloud in 5 different Gemini AI voices
@@ -203,7 +204,7 @@ python eval/run_eval.py
 │           │ MongoDB Atlas │   │   Pinecone    │  │ Google Gemini│    │
 │           │               │   │  Vector DB    │  │     API      │    │
 │           │  • Users      │   │               │  │              │    │
-│           │  • Documents  │   │  • Embeddings │  │ • Flash 2.5  │    │
+│           │  • Documents  │   │  • Embeddings │  │ • Flash-Lite │    │
 │           │  • Sessions   │   │  • Namespaced │  │ • Embeddings │    │
 │           │  • Messages   │   │    per user   │  │ • TTS voices │    │
 │           └──────────────┘   └───────────────┘  └──────────────┘    │
@@ -230,7 +231,7 @@ This separation means you can scale each part independently, swap out the LLM wi
 | **Build Tool** | Vite | Instant hot reload, fast builds |
 | **Backend** | Node.js + Express | Fast I/O, great WebSocket support |
 | **AI Service** | Python + FastAPI | Best AI/ML ecosystem, async by default |
-| **LLM** | Google Gemini 2.5 Flash | Fast, cheap, excellent instruction following |
+| **LLM** | Google Gemini Flash-Lite | Fast, cheap, excellent instruction following |
 | **Embeddings** | gemini-embedding-001 (768-dim) | Semantic search quality |
 | **Retrieval** | Hybrid (vector + BM25) + reciprocal rank fusion | Catches exact terms vector search misses |
 | **Reranking & grading** | Gemini (LLM-as-reranker / grader) | Memory-light — no local models needed on a free-tier box |
@@ -260,6 +261,7 @@ MONGO_URI=your_mongodb_atlas_connection_string
 JWT_SECRET=any_long_random_string
 JWT_REFRESH_SECRET=another_long_random_string
 AI_SERVICE_URL=http://localhost:8000
+INTERNAL_API_SECRET=any_long_random_string   # must match the AI service
 PORT=5000
 ```
 
@@ -268,8 +270,9 @@ Create a `.env` file in `ai-service/`:
 GOOGLE_API_KEY=your_google_ai_studio_key
 PINECONE_API_KEY=your_pinecone_api_key
 PINECONE_INDEX=your_index_name
-LLM_MODEL=gemini-2.5-flash
+LLM_MODEL=gemini-flash-lite-latest
 EMBEDDING_MODEL=gemini-embedding-001
+INTERNAL_API_SECRET=any_long_random_string   # must match the server
 ```
 
 ### Run It
@@ -313,8 +316,8 @@ rag-doc-qa/
 │       ├── components/
 │       │   ├── Auth/          # Login & Register pages
 │       │   ├── Chat/          # ChatWindow, MessageBubble, ChatInput
-│       │   ├── Documents/     # DocumentCard, UploadZone
-│       │   └── Layout/        # Header, Sidebar
+│       │   ├── ui/            # shadcn/ui primitives + custom brand components
+│       │   └── Landing.tsx    # Public landing page
 │       ├── services/          # API client (axios)
 │       └── types.ts           # Shared TypeScript interfaces
 │
@@ -323,14 +326,16 @@ rag-doc-qa/
 │       ├── controllers/       # Auth, Document, Chat logic
 │       ├── models/            # Mongoose schemas
 │       ├── routes/            # Express route definitions
-│       └── middleware/        # JWT auth middleware
+│       └── middleware/        # JWT auth + internal shared-secret guard
 │
 └── ai-service/                # Python + FastAPI AI engine
-    └── app/
-        ├── routes/            # /ingest, /query, /suggestions, /tts
-        ├── services/          # retriever, generator, suggestions
-        ├── utils/             # Prompts, chunking, PDF parsing
-        └── config/            # Settings (pydantic)
+    ├── app/
+    │   ├── routes/            # /ingest, /query, /suggestions, /tts
+    │   ├── services/          # pipeline, rank (hybrid+RRF), reranker,
+    │   │                      #   query_transform, generator, suggestions
+    │   ├── utils/             # Prompts, chunking, PDF parsing
+    │   └── config/            # Settings (pydantic)
+    └── eval/                  # Golden-set evaluation harness (run_eval.py)
 ```
 
 ---
